@@ -1,0 +1,59 @@
+# ======================================================================
+# Docker Compose - CSC418 Assignment 3 (SP23-BCS-007)
+# Jenkins Controller + Agent architecture with resource limits,
+# persistent volumes and a dedicated bridge network.
+#
+# Usage:
+#   $env:AGENT_SECRET = "<secret from Jenkins node configuration>"
+#   docker compose -f docker-compose.jenkins.yml up -d --build
+# ======================================================================
+name: sp23-bcs-007-jenkins
+
+services:
+  controller:
+    image: jenkins/jenkins:lts
+    container_name: sp23-bcs-007-jenkins-controller
+    restart: unless-stopped
+    ports:
+      - "8080:8080"    # Jenkins web UI
+      - "50000:50000"  # JNLP agent connections
+    volumes:
+      - jenkins-home:/var/jenkins_home
+      - ./jenkins-init:/usr/share/jenkins/ref/init.groovy.d:ro
+    cpus: "1.0"
+    mem_limit: 2g
+    networks:
+      - jenkins-net
+
+  agent:
+    build:
+      context: .
+      dockerfile: agent/Dockerfile
+    image: sp23-bcs-007-jenkins-agent:latest
+    container_name: sp23-bcs-007-jenkins-agent
+    restart: unless-stopped
+    depends_on:
+      - controller
+    volumes:
+      - agent-workspace:/home/jenkins/agent
+    environment:
+      JENKINS_URL: http://sp23-bcs-007-jenkins-controller:8080/
+      JENKINS_SECRET: ${AGENT_SECRET:?Set AGENT_SECRET to the agent secret shown by Jenkins}
+      JENKINS_AGENT_NAME: sp23-bcs-007-linux
+      JENKINS_AGENT_WORKDIR: /home/jenkins/agent
+      JENKINS_LABELS: sp23-bcs-007-linux
+    cpus: "1.0"
+    mem_limit: 1g
+    networks:
+      - jenkins-net
+
+volumes:
+  jenkins-home:
+    name: sp23-bcs-007-jenkins-home
+  agent-workspace:
+    name: sp23-bcs-007-agent-workspace
+
+networks:
+  jenkins-net:
+    name: sp23-bcs-007-jenkins-network
+    driver: bridge
